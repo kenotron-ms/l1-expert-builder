@@ -1,13 +1,38 @@
 # csvparse — a small RFC 4180-subset CSV parser
 
-`solution/csvparse.py` is a pure, single-pass, standard-library-only CSV parser
-exposing `parse_csv(text, *, delimiter=",", quotechar='"') -> list[list[str]]`.
-It scans the input one character at a time through an explicit four-state
-machine (no regex, no split-then-repair) and collapses doubled quotes during the
-scan. The stdlib `csv` module is deliberately **not** used. Requires Python
->= 3.11.
+A pure, single-pass, standard-library-only CSV parser.
+
+## What this is
+
+`solution/csvparse.py` exposes one function,
+`parse_csv(text, *, delimiter=",", quotechar='"') -> list[list[str]]`, that
+parses an RFC 4180-subset CSV string into rows of string fields. It scans the
+input one character at a time through an explicit four-state machine (no regex,
+no split-then-repair) and collapses doubled quotes during the scan. It handles
+quoting/escaping, delimiters and newlines inside quotes, LF/CRLF line endings,
+and full Unicode code-point fidelity. The stdlib `csv` module is deliberately
+**not** used. Requires Python >= 3.11.
+
+Three deliberate ambiguities are resolved (and documented in the `parse_csv`
+docstring): malformed input raises a strict `ValueError`; whitespace is
+preserved verbatim; and a single leading BOM (U+FEFF) is stripped once.
+
+## Install
+
+No installation is needed to use the parser — it is standard-library only. Just
+put `solution/` on your import path (see Usage).
+
+To run the test suite, create the virtual environment with pytest that was used
+to validate it:
+
+```bash
+uv venv .venv
+uv pip install --python .venv/bin/python pytest
+```
 
 ## Usage
+
+Import and call the parser (standard `python3`, no install required):
 
 ```python
 import sys
@@ -18,29 +43,16 @@ from csvparse import parse_csv
 parse_csv('a,b,c\nd,e,f')          # -> [['a', 'b', 'c'], ['d', 'e', 'f']]
 parse_csv('"x,y","a""b"')          # -> [['x,y', 'a"b']]
 parse_csv('field,"line\nbreak"')   # -> [['field', 'line\nbreak']]
-parse_csv('a,b', delimiter=',')    # delimiter/quotechar are keyword-only
 ```
 
-## Documented ambiguity choices
+Run the tests (uses the `.venv` created above):
 
-Three deliberate ambiguities are resolved exactly as documented in the
-`parse_csv` docstring:
+```bash
+.venv/bin/python -m pytest tests/ -q
+```
 
-- **Malformed input → strict `ValueError`.** The two malformed siblings are the
-  same category and are handled identically: an unterminated quoted field at EOF
-  (e.g. `a,"bcd`) and characters after a closing quote (e.g. `"ab"cd`) both raise
-  `ValueError`. Nothing is silently dropped or recovered.
-- **Unquoted-field whitespace → preserved verbatim.** Surrounding spaces/tabs are
-  kept exactly as written for both unquoted and quoted fields; no trimming is ever
-  performed, e.g. `parse_csv(' a , b ')` → `[[' a ', ' b ']]` and
-  `parse_csv('" a "')` → `[[' a ']]`.
-- **Leading BOM → single U+FEFF stripped once.** One leading byte-order mark is
-  removed before scanning so it never shifts field/record counts; interior U+FEFF
-  is ordinary data. BOM-only input (`"\ufeff"`) → `[['']]`, whereas truly empty
-  input (`""`) → `[]`.
+Expected output:
 
-## Tests & quality
-
-The pytest suite lives under `tests/` and runs from the repo root with
-`python3 -m pytest tests/`. The code is `ruff`- and `pyright`-clean, and every
-public function carries a docstring.
+```
+73 passed
+```
